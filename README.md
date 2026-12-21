@@ -178,3 +178,4 @@ sudo bash setup_postgres.sh hr_admin
    dotnet run --project EmployeeAccounting
    ```
    При первом запуске база `hr_employees`, таблицы и справочники создадутся и заполнятся автоматически.
+   *(Для первичного наполнения пустой БД демонстрационными сотрудниками с фотографиями можно запустить: `dotnet run --project EmployeeAccounting -- --seed-demo --launch`.)*
