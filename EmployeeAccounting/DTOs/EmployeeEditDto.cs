@@ -13,7 +13,7 @@ public sealed class EmployeeEditDto
 
     public string MiddleName { get; set; } = string.Empty;
 
-    public DateTime BirthDate { get; set; }
+    public DateTime? BirthDate { get; set; }
 
     public int? BirthPlaceId { get; set; }
 
