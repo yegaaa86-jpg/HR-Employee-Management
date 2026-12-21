@@ -171,9 +171,10 @@ sudo bash setup_postgres.sh hr_admin
      }
    }
    ```
-3. Соберите и запустите приложение:
+3. Соберите, запустите модульные тесты и откройте приложение:
    ```powershell
    dotnet build EmployeeAccounting.sln
+   dotnet test EmployeeAccounting.sln
    dotnet run --project EmployeeAccounting
    ```
    При первом запуске база `hr_employees`, таблицы и справочники создадутся и заполнятся автоматически.
