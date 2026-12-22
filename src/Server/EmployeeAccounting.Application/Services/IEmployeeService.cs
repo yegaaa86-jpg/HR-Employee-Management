@@ -21,4 +21,6 @@ public interface IEmployeeService
         CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default);
+
+    Task<GeneratedDocumentDto?> GenerateDocumentAsync(int id, CancellationToken cancellationToken = default);
 }

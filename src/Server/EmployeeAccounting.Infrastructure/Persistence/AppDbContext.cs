@@ -22,6 +22,8 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<Employee> Employees => Set<Employee>();
 
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -60,6 +62,32 @@ public sealed class AppDbContext : DbContext
                 .HasMaxLength(DomainValidationConstants.MaxLookupNameLength)
                 .IsRequired();
             entity.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<DocumentTemplate>(entity =>
+        {
+            entity.ToTable("document_templates");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.Code)
+                .HasColumnName("code")
+                .HasMaxLength(100)
+                .IsRequired();
+            entity.HasIndex(x => x.Code).IsUnique();
+
+            entity.Property(x => x.FileName)
+                .HasColumnName("file_name")
+                .HasMaxLength(255)
+                .IsRequired();
+
+            entity.Property(x => x.Content)
+                .HasColumnName("content")
+                .HasColumnType("bytea")
+                .IsRequired();
+
+            entity.Property(x => x.UpdatedAtUtc)
+                .HasColumnName("updated_at_utc")
+                .IsRequired();
         });
 
         modelBuilder.Entity<Employee>(entity =>

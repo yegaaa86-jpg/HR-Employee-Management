@@ -1,16 +1,19 @@
 using EmployeeAccounting.Application.Interfaces;
 using EmployeeAccounting.Domain.Entities;
 using EmployeeAccounting.Infrastructure.Persistence;
+using EmployeeAccounting.Infrastructure.Reporting;
 using Microsoft.EntityFrameworkCore;
 
 namespace EmployeeAccounting.Infrastructure.Seeding;
 
 /// <summary>
-/// Инициализатор БД на базе EF Core: автоматически создаёт БД, применяет миграции
-/// и идемпотентно заполняет справочники из CSV-файлов при запуске веб-сервера.
+/// Инициализатор БД на базе EF Core: автоматически создаёт БД, применяет миграции,
+/// загружает справочники из CSV-файлов и сохраняет бинарный .docx шаблон с Content Controls в БД.
 /// </summary>
 public sealed class EfDatabaseInitializer : IDatabaseInitializer
 {
+    public const string DefaultTemplateFileName = "employee_card_template.docx";
+
     private readonly AppDbContext _dbContext;
     private readonly string _seedDataDirectory;
     private readonly bool _seedDemoEmployees;
@@ -37,11 +40,39 @@ public sealed class EfDatabaseInitializer : IDatabaseInitializer
         }
 
         await SeedLookupsFromCsvAsync(cancellationToken).ConfigureAwait(false);
+        await SeedDocumentTemplateAsync(cancellationToken).ConfigureAwait(false);
 
         if (_seedDemoEmployees)
         {
             await SeedDemoEmployeesIfEmptyAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private async Task SeedDocumentTemplateAsync(CancellationToken cancellationToken)
+    {
+        var exists = await _dbContext.DocumentTemplates
+            .AnyAsync(x => x.Code == DocumentTemplate.EmployeeCardCode, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (exists)
+        {
+            return;
+        }
+
+        var templatePath = Path.Combine(_seedDataDirectory, DefaultTemplateFileName);
+        var templateBytes = File.Exists(templatePath)
+            ? await File.ReadAllBytesAsync(templatePath, cancellationToken).ConfigureAwait(false)
+            : EmployeeCardTemplateBuilder.CreateDefaultTemplateBytes();
+
+        _dbContext.DocumentTemplates.Add(new DocumentTemplate
+        {
+            Code = DocumentTemplate.EmployeeCardCode,
+            FileName = DefaultTemplateFileName,
+            Content = templateBytes,
+            UpdatedAtUtc = DateTime.UtcNow
+        });
+
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task SeedLookupsFromCsvAsync(CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 using EmployeeAccounting.Application.Interfaces;
 using EmployeeAccounting.Infrastructure.Persistence;
+using EmployeeAccounting.Infrastructure.Reporting;
 using EmployeeAccounting.Infrastructure.Repositories;
 using EmployeeAccounting.Infrastructure.Seeding;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,8 @@ public static class DependencyInjection
 
         services.AddScoped<ILookupRepository, EfLookupRepository>();
         services.AddScoped<IEmployeeRepository, EfEmployeeRepository>();
+        services.AddScoped<IDocumentTemplateRepository, EfDocumentTemplateRepository>();
+        services.AddSingleton<IEmployeeReportGenerator, AsposeWordReportGenerator>();
         services.AddScoped<IDatabaseInitializer>(sp =>
             new EfDatabaseInitializer(
                 sp.GetRequiredService<AppDbContext>(),

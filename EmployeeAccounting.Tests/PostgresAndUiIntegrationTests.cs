@@ -87,6 +87,9 @@ public sealed class ApiSecurityAndUiTests
         public Task<bool> DeleteEmployeeAsync(int id, CancellationToken cancellationToken = default)
             => Task.FromResult(true);
 
+        public Task<(byte[] Content, string FileName)?> DownloadEmployeeDocumentAsync(int id, CancellationToken cancellationToken = default)
+            => Task.FromResult<(byte[] Content, string FileName)?>(new([1, 2, 3], "card.docx"));
+
         public void Dispose()
         {
         }
@@ -116,7 +119,21 @@ public sealed class ApiSecurityAndUiTests
             => Task.FromResult<IReadOnlyList<EmployeeAccounting.Application.DTOs.EmployeeListItemDto>>([]);
 
         public Task<Employee?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
-            => Task.FromResult<Employee?>(null);
+            => Task.FromResult<Employee?>(id == 1
+                ? new Employee
+                {
+                    Id = 1,
+                    LastName = "Иванов",
+                    FirstName = "Иван",
+                    MiddleName = "Иванович",
+                    BirthDate = new DateTime(1990, 5, 10),
+                    BirthPlaceId = 1,
+                    BirthPlace = new Locality { Id = 1, Name = "Москва" },
+                    Position = new Position { Id = 1, Name = "Директор" },
+                    Department = new Department { Id = 1, Name = "Руководство" },
+                    Photo = PortableAvatarPngGenerator.CreateAvatarPng(25, 103, 210)
+                }
+                : null);
 
         public Task<int> CreateAsync(Employee employee, CancellationToken cancellationToken = default)
             => Task.FromResult(1);
@@ -126,6 +143,21 @@ public sealed class ApiSecurityAndUiTests
 
         public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
             => Task.FromResult(true);
+    }
+
+    private sealed class InMemoryTemplateRepo : IDocumentTemplateRepository
+    {
+        private readonly byte[] _bytes = EmployeeAccounting.Infrastructure.Reporting.EmployeeCardTemplateBuilder.CreateDefaultTemplateBytes();
+
+        public Task<DocumentTemplate?> GetByCodeAsync(string code, CancellationToken cancellationToken = default)
+            => Task.FromResult<DocumentTemplate?>(new DocumentTemplate
+            {
+                Id = 1,
+                Code = code,
+                FileName = "employee_card_template.docx",
+                Content = _bytes,
+                UpdatedAtUtc = DateTime.UtcNow
+            });
     }
 
     private sealed class NoOpDbInitializer : IDatabaseInitializer
@@ -167,10 +199,12 @@ public sealed class ApiSecurityAndUiTests
                 services.RemoveAll<IDatabaseInitializer>();
                 services.RemoveAll<ILookupRepository>();
                 services.RemoveAll<IEmployeeRepository>();
+                services.RemoveAll<IDocumentTemplateRepository>();
 
                 services.AddScoped<IDatabaseInitializer, NoOpDbInitializer>();
                 services.AddScoped<ILookupRepository, InMemoryLookupRepo>();
                 services.AddScoped<IEmployeeRepository, InMemoryEmployeeRepo>();
+                services.AddScoped<IDocumentTemplateRepository, InMemoryTemplateRepo>();
             });
         }
     }
@@ -218,6 +252,12 @@ public sealed class ApiSecurityAndUiTests
         Assert.Single(depts);
         Assert.Equal("Руководство", depts[0].Name);
 
+        // 5b. Скачивание сформированного .docx документа работника по REST API
+        var docResult = await apiWrapper.DownloadEmployeeDocumentAsync(1);
+        Assert.NotNull(docResult);
+        Assert.NotEmpty(docResult!.Value.Content);
+        Assert.EndsWith(".docx", docResult.Value.FileName, StringComparison.OrdinalIgnoreCase);
+
         // 6. Серверная валидация возвращает структурированные ошибки в EmployeeApiClient (400 -> ApiValidationException)
         var valEx = await Assert.ThrowsAsync<ApiValidationException>(() =>
             apiWrapper.CreateEmployeeAsync(new EmployeeAccounting.DTOs.EmployeeEditDto
@@ -261,7 +301,7 @@ public sealed class ApiSecurityAndUiTests
                 Assert.Equal(8, grid.Columns.Count);
 
                 var listButtons = FindControls<Button>(listForm);
-                Assert.Equal(6, listButtons.Count);
+                Assert.Equal(7, listButtons.Count);
                 Assert.All(listButtons, btn => Assert.NotNull(btn.Image));
 
                 using var createDetailForm = new EmployeeDetailForm(stubClient, employeeId: null);
@@ -269,7 +309,7 @@ public sealed class ApiSecurityAndUiTests
                 _ = createDetailForm.Handle;
 
                 var detailButtons = FindControls<Button>(createDetailForm);
-                Assert.Equal(5, detailButtons.Count);
+                Assert.Equal(6, detailButtons.Count);
                 Assert.All(detailButtons, btn => Assert.NotNull(btn.Image));
             }
             catch (Exception ex)

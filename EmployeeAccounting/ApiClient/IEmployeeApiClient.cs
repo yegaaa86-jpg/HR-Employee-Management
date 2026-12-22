@@ -24,4 +24,6 @@ public interface IEmployeeApiClient : IDisposable
     Task<bool> UpdateEmployeeAsync(int id, EmployeeEditDto dto, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteEmployeeAsync(int id, CancellationToken cancellationToken = default);
+
+    Task<(byte[] Content, string FileName)?> DownloadEmployeeDocumentAsync(int id, CancellationToken cancellationToken = default);
 }

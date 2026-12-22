@@ -141,6 +141,23 @@ public sealed class EmployeesController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Генерирует карточку работника в формате Word (.docx) на основе бинарного шаблона из БД (включая фотографию).
+    /// </summary>
+    [HttpGet("{id:int}/document")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DownloadDocument(int id, CancellationToken cancellationToken)
+    {
+        var document = await _employeeService.GenerateDocumentAsync(id, cancellationToken).ConfigureAwait(false);
+        if (document is null)
+        {
+            return NotFound(new { message = $"Работник с идентификатором {id} не найден." });
+        }
+
+        return File(document.Content, document.ContentType, document.FileName);
+    }
+
     private static ApiValidationErrorResponse ToValidationErrorResponse(ValidationResult validation)
     {
         return new ApiValidationErrorResponse
