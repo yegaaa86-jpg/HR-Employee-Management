@@ -2,7 +2,7 @@
 
 Настольное приложение (Desktop-клиент) для HR-отдела на **C# / Windows Forms (.NET 10 LTS)** с прямым подключением к **PostgreSQL**, развёрнутому на виртуальной машине **Ubuntu Server LTS (VMware Workstation Pro)**.
 
-> В рамках текущей ветки `Develop` полностью реализован **I этап** задания (без II этапа: без ASP.NET Core, EF Core, Docker, React и Aspose).
+> В репозитории полностью реализован **I этап (обязательный)** задания (разработка велась в ветке `Develop` и слита в `main`; без компонентов II этапа: ASP.NET Core, EF Core, Docker, React и Aspose).
 
 ---
 
@@ -117,7 +117,18 @@ HR-Employee-Management/
 
 ## Развёртывание PostgreSQL на Ubuntu Server LTS в VMware
 
-### 1. Создание виртуальной машины в VMware Workstation Pro (5 шагов)
+### Вариант А. Быстрый запуск из готовой экспортированной ВМ (`.ova`)
+
+Если вы запускаете готовую экспортированную виртуальную машину `Ubuntu-HR-Postgres.ova` (с уже установленным PostgreSQL, базой `hr_employees`, справочниками и демонстрационными сотрудниками):
+
+1. В **VMware Workstation Pro** выберите **File → Open...** и укажите файл `Ubuntu-HR-Postgres.ova`, задайте папку импорта (вне Git-репозитория) и нажмите **Import**.
+2. Включите виртуальную машину (**Power on this virtual machine**).
+3. После загрузки на экране входа консоли Ubuntu отобразится выданный DHCP **IP-адрес ВМ** (`VM IPv4: ...`; при необходимости логин/пароль консоли ОС: `ubuntu` / `ubuntu`, команда `hostname -I`).
+4. Укажите этот IP-адрес и пароль роли `hr_admin` (из сопроводительного файла к ВМ) в `EmployeeAccounting/appsettings.json` и запустите клиент (см. раздел «Настройка и запуск Desktop-клиента» ниже).
+
+---
+
+### Вариант Б. Создание виртуальной машины с нуля (5 шагов)
 
 > Храните ISO-образ и файлы ВМ строго **вне** Git-репозитория (например, в `D:\VM_HR_Postgres`).
 
@@ -132,7 +143,7 @@ HR-Employee-Management/
 Выполните внутри Ubuntu Server (скрипт сам установит `postgresql` и `postgresql-contrib`, определит версию в `/etc/postgresql/`, пропишет `listen_addresses = '*'`, добавит правило `scram-sha-256` в `pg_hba.conf`, создаст роль `hr_admin` с правом `CREATEDB`, откроет порт `5432` в `ufw` при активном фаерволе и выведет IP-адрес ВМ):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yegaaa86-jpg/HR-Employee-Management/Develop/scripts/setup_postgres.sh -o setup_postgres.sh
+curl -fsSL https://raw.githubusercontent.com/yegaaa86-jpg/HR-Employee-Management/main/scripts/setup_postgres.sh -o setup_postgres.sh
 sudo bash setup_postgres.sh hr_admin
 ```
 
