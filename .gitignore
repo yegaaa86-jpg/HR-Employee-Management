@@ -424,3 +424,16 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Local configuration & secrets
+appsettings.json
+appsettings.Local.json
+*.local.json
+.env
+
+# Virtual machines & ISO images
+*.iso
+*.vmdk
+*.vmx
+*.ova
+
