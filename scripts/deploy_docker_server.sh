@@ -35,9 +35,9 @@ fi
 systemctl enable --now docker
 
 echo "==> [2/5] Отключение хостового PostgreSQL (СУБД должна работать только внутри изолированной сети Docker)..."
-if systemctl list-unit-files | grep -q "^postgresql\.service"; then
-    systemctl disable --now postgresql >/dev/null 2>&1 || true
-fi
+systemctl stop 'postgresql@*' postgresql >/dev/null 2>&1 || true
+systemctl disable postgresql >/dev/null 2>&1 || true
+systemctl mask postgresql >/dev/null 2>&1 || true
 
 VM_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
 
