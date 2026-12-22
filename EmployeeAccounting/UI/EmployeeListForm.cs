@@ -24,6 +24,7 @@ public sealed class EmployeeListForm : Form
     private Button _resetButton = null!;
     private Button _createButton = null!;
     private Button _editButton = null!;
+    private Button _exportDocxButton = null!;
     private Button _deleteButton = null!;
     private Button _refreshButton = null!;
 
@@ -242,6 +243,16 @@ public sealed class EmployeeListForm : Form
         _editButton.Enabled = false;
         _editButton.Click += async (_, _) => await OpenSelectedEmployeeAsync();
 
+        _exportDocxButton = UiControlHelper.CreateActionButton(
+            "Сформировать DOCX",
+            AppIconKind.ExportDocx,
+            "Сформировать и сохранить документ Word (.docx) со всеми сведениями и фотографией выбранного работника",
+            _toolTip,
+            _ownedImages,
+            minWidth: 180);
+        _exportDocxButton.Enabled = false;
+        _exportDocxButton.Click += async (_, _) => await ExportSelectedEmployeeDocxAsync();
+
         _deleteButton = UiControlHelper.CreateActionButton(
             "Удалить",
             AppIconKind.Delete,
@@ -261,7 +272,7 @@ public sealed class EmployeeListForm : Form
             minWidth: 165);
         _refreshButton.Click += async (_, _) => await RefreshAllAsync();
 
-        panel.Controls.AddRange([_createButton, _editButton, _deleteButton, _refreshButton]);
+        panel.Controls.AddRange([_createButton, _editButton, _exportDocxButton, _deleteButton, _refreshButton]);
         groupBox.Controls.Add(panel);
         return groupBox;
     }
@@ -600,6 +611,30 @@ public sealed class EmployeeListForm : Form
         await OpenEmployeeDetailAsync(selected.Id);
     }
 
+    private async Task ExportSelectedEmployeeDocxAsync()
+    {
+        var selected = GetSelectedEmployee();
+        if (selected is null || _isBusy)
+        {
+            return;
+        }
+
+        SetBusy(true, "Формирование документа Word (.docx) на сервере...");
+        try
+        {
+            await DocumentExportUiHelper.ExportEmployeeDocxAsync(this, _apiClient, selected.Id, selected.FullName);
+            _countStatusLabel.Text = $"Документ для «{selected.FullName}» обработан.";
+        }
+        catch (Exception ex)
+        {
+            UiErrorHelper.ShowError(this, "Ошибка формирования документа", ex);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
     private async Task OpenEmployeeDetailAsync(int? employeeId)
     {
         using var detailForm = new EmployeeDetailForm(_apiClient, employeeId);
@@ -689,6 +724,7 @@ public sealed class EmployeeListForm : Form
     {
         var hasSelection = !_isBusy && GetSelectedEmployee() is not null;
         _editButton.Enabled = hasSelection;
+        _exportDocxButton.Enabled = hasSelection;
         _deleteButton.Enabled = hasSelection;
     }
 

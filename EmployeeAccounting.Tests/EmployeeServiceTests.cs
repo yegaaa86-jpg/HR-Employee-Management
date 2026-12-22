@@ -81,11 +81,31 @@ public sealed class EmployeeServiceTests
             => Task.FromResult(Store.RemoveAll(x => x.Id == id) > 0);
     }
 
+    private sealed class FakeDocumentTemplateRepository : IDocumentTemplateRepository
+    {
+        private readonly byte[] _template = EmployeeAccounting.Infrastructure.Reporting.EmployeeCardTemplateBuilder.CreateDefaultTemplateBytes();
+
+        public Task<DocumentTemplate?> GetByCodeAsync(string code, CancellationToken cancellationToken = default)
+            => Task.FromResult<DocumentTemplate?>(new DocumentTemplate
+            {
+                Id = 1,
+                Code = code,
+                FileName = "employee_card_template.docx",
+                Content = _template,
+                UpdatedAtUtc = DateTime.UtcNow
+            });
+    }
+
     private static EmployeeService CreateService(FakeEmployeeRepository repo)
     {
         var photoValidator = new PhotoValidator();
         var employeeValidator = new EmployeeValidator(photoValidator);
-        return new EmployeeService(repo, new FakeLookupRepository(), employeeValidator);
+        return new EmployeeService(
+            repo,
+            new FakeLookupRepository(),
+            new FakeDocumentTemplateRepository(),
+            new EmployeeAccounting.Infrastructure.Reporting.AsposeWordReportGenerator(),
+            employeeValidator);
     }
 
     [Fact]

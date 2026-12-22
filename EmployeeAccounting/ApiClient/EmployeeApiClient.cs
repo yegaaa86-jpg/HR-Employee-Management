@@ -158,6 +158,29 @@ public sealed class EmployeeApiClient : IEmployeeApiClient
         return true;
     }
 
+    public async Task<(byte[] Content, string FileName)?> DownloadEmployeeDocumentAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await SendSafeAsync(
+            () => _httpClient.GetAsync($"api/employees/{id}/document", cancellationToken))
+            .ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var serverFileName = response.Content.Headers.ContentDisposition?.FileNameStar
+            ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+            ?? $"EmployeeCard_{id}.docx";
+
+        return (bytes, serverFileName);
+    }
+
     public void Dispose()
     {
         if (_disposeClient)

@@ -9,15 +9,21 @@ public sealed class EmployeeService : IEmployeeService
 {
     private readonly IEmployeeRepository _employeeRepository;
     private readonly ILookupRepository _lookupRepository;
+    private readonly IDocumentTemplateRepository _documentTemplateRepository;
+    private readonly IEmployeeReportGenerator _reportGenerator;
     private readonly IEmployeeValidator _employeeValidator;
 
     public EmployeeService(
         IEmployeeRepository employeeRepository,
         ILookupRepository lookupRepository,
+        IDocumentTemplateRepository documentTemplateRepository,
+        IEmployeeReportGenerator reportGenerator,
         IEmployeeValidator employeeValidator)
     {
         _employeeRepository = employeeRepository ?? throw new ArgumentNullException(nameof(employeeRepository));
         _lookupRepository = lookupRepository ?? throw new ArgumentNullException(nameof(lookupRepository));
+        _documentTemplateRepository = documentTemplateRepository ?? throw new ArgumentNullException(nameof(documentTemplateRepository));
+        _reportGenerator = reportGenerator ?? throw new ArgumentNullException(nameof(reportGenerator));
         _employeeValidator = employeeValidator ?? throw new ArgumentNullException(nameof(employeeValidator));
     }
 
@@ -103,6 +109,44 @@ public sealed class EmployeeService : IEmployeeService
         }
 
         return _employeeRepository.DeleteAsync(id, cancellationToken);
+    }
+
+    public async Task<GeneratedDocumentDto?> GenerateDocumentAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        if (id <= 0)
+        {
+            return null;
+        }
+
+        var employee = await _employeeRepository.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        if (employee is null)
+        {
+            return null;
+        }
+
+        var template = await _documentTemplateRepository
+            .GetByCodeAsync(DocumentTemplate.EmployeeCardCode, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (template is null || template.Content.Length == 0)
+        {
+            throw new InvalidOperationException("Шаблон документа работника не найден в базе данных.");
+        }
+
+        var docxBytes = _reportGenerator.GenerateEmployeeCardDocx(employee, template.Content);
+        var safeLastName = SanitizeFileNamePart(employee.LastName);
+        var fileName = $"EmployeeCard_{employee.Id}_{safeLastName}.docx";
+
+        return new GeneratedDocumentDto(docxBytes, fileName);
+    }
+
+    private static string SanitizeFileNamePart(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(value.Where(ch => !invalid.Contains(ch) && !char.IsWhiteSpace(ch)).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? "Employee" : cleaned;
     }
 
     private async Task<ValidationResult> ValidateWithForeignKeysAsync(

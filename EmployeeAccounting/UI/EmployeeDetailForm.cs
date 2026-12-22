@@ -37,6 +37,7 @@ public sealed class EmployeeDetailForm : Form
     private Button _removePhotoButton = null!;
 
     private Button _reloadButton = null!;
+    private Button _exportDocxButton = null!;
     private Button _saveButton = null!;
     private Button _closeButton = null!;
 
@@ -365,9 +366,20 @@ public sealed class EmployeeDetailForm : Form
             "Запросить актуальные значения полей карточки и справочников с веб-сервера",
             _toolTip,
             _ownedImages,
-            minWidth: 160);
+            minWidth: 155);
         _reloadButton.Click += async (_, _) => await ReloadFromServerAsync(showSuccessFeedback: true);
-        leftPanel.Controls.Add(_reloadButton);
+
+        _exportDocxButton = UiControlHelper.CreateActionButton(
+            "Сформировать DOCX",
+            AppIconKind.ExportDocx,
+            "Сформировать и сохранить документ Word (.docx) со сведениями и фотографией данного работника",
+            _toolTip,
+            _ownedImages,
+            minWidth: 180);
+        _exportDocxButton.Enabled = CurrentEmployeeId.HasValue;
+        _exportDocxButton.Click += async (_, _) => await ExportCurrentEmployeeDocxAsync();
+
+        leftPanel.Controls.AddRange([_reloadButton, _exportDocxButton]);
 
         var rightPanel = new FlowLayoutPanel
         {
@@ -893,8 +905,32 @@ public sealed class EmployeeDetailForm : Form
         UseWaitCursor = busy;
         _saveButton.Enabled = !busy;
         _reloadButton.Enabled = !busy;
+        _exportDocxButton.Enabled = !busy && CurrentEmployeeId.HasValue;
         _closeButton.Enabled = !busy;
         _uploadPhotoButton.Enabled = !busy;
         _removePhotoButton.Enabled = !busy && _currentPhotoBytes is { Length: > 0 };
+    }
+
+    private async Task ExportCurrentEmployeeDocxAsync()
+    {
+        if (_isBusy || !CurrentEmployeeId.HasValue)
+        {
+            return;
+        }
+
+        var fullName = $"{_lastNameTextBox.Text.Trim()} {_firstNameTextBox.Text.Trim()} {_middleNameTextBox.Text.Trim()}".Trim();
+        SetBusy(true);
+        try
+        {
+            await DocumentExportUiHelper.ExportEmployeeDocxAsync(this, _apiClient, CurrentEmployeeId.Value, fullName);
+        }
+        catch (Exception ex)
+        {
+            UiErrorHelper.ShowError(this, "Ошибка формирования документа", ex);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 }
