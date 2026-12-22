@@ -427,9 +427,13 @@ FodyWeavers.xsd
 
 # Local configuration & secrets
 appsettings.json
+appsettings.Development.json
 appsettings.Local.json
 *.local.json
 .env
+!.env.example
+*.pfx
+certs/
 
 # Virtual machines & ISO images
 *.iso

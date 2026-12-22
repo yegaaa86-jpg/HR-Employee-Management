@@ -1,0 +1,17 @@
+**/.git
+**/.vs
+**/.vscode
+**/bin
+**/obj
+**/appsettings.json
+**/appsettings.Development.json
+**/appsettings.Local.json
+.env
+*.iso
+*.vmdk
+*.vmx
+*.ova
+*.pfx
+certs/
+EmployeeAccounting/
+EmployeeAccounting.Tests/
