@@ -1,9 +1,9 @@
-namespace EmployeeAccounting.Models;
+namespace EmployeeAccounting.DTOs;
 
 /// <summary>
-/// Полная доменная модель работника организации.
+/// Полные данные карточки работника, получаемые с REST API.
 /// </summary>
-public sealed class Employee
+public sealed class EmployeeDetailDto
 {
     public int Id { get; set; }
 
@@ -12,6 +12,8 @@ public sealed class Employee
     public string FirstName { get; set; } = string.Empty;
 
     public string MiddleName { get; set; } = string.Empty;
+
+    public string FullName => $"{LastName} {FirstName} {MiddleName}".Trim();
 
     public DateTime BirthDate { get; set; }
 
@@ -38,6 +40,4 @@ public sealed class Employee
     public string? Notes { get; set; }
 
     public byte[]? Photo { get; set; }
-
-    public string FullName => $"{LastName} {FirstName} {MiddleName}".Trim();
 }

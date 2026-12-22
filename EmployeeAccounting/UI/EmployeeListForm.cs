@@ -1,17 +1,15 @@
-using EmployeeAccounting.BLL;
-using EmployeeAccounting.DAL;
+using EmployeeAccounting.ApiClient;
 using EmployeeAccounting.DTOs;
 
 namespace EmployeeAccounting.UI;
 
 /// <summary>
-/// Главная форма приложения: список работников, поиск/фильтрация и управление записями (только чтение в таблице).
+/// Главная форма Desktop-клиента: отображение списка работников, фильтрация и управление записями через REST API.
 /// </summary>
 public sealed class EmployeeListForm : Form
 {
-    private readonly IEmployeeService _employeeService;
-    private readonly ILookupService _lookupService;
-    private readonly DatabaseSettings _databaseSettings;
+    private readonly IEmployeeApiClient _apiClient;
+    private readonly ApiClientSettings _apiSettings;
 
     private readonly ToolTip _toolTip;
     private readonly List<Image> _ownedImages = [];
@@ -35,14 +33,10 @@ public sealed class EmployeeListForm : Form
 
     private bool _isBusy;
 
-    public EmployeeListForm(
-        IEmployeeService employeeService,
-        ILookupService lookupService,
-        DatabaseSettings databaseSettings)
+    public EmployeeListForm(IEmployeeApiClient apiClient, ApiClientSettings apiSettings)
     {
-        _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
-        _lookupService = lookupService ?? throw new ArgumentNullException(nameof(lookupService));
-        _databaseSettings = databaseSettings ?? throw new ArgumentNullException(nameof(databaseSettings));
+        _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
+        _apiSettings = apiSettings ?? throw new ArgumentNullException(nameof(apiSettings));
 
         _toolTip = UiControlHelper.CreateStandardToolTip();
         _appIcon = ButtonIconFactory.CreateApplicationIcon();
@@ -95,13 +89,12 @@ public sealed class EmployeeListForm : Form
             BackColor = Color.White,
             SizingGrip = true
         };
-        _countStatusLabel = new ToolStripStatusLabel("Загрузка данных...")
+        _countStatusLabel = new ToolStripStatusLabel("Подключение к веб-серверу...")
         {
             Spring = true,
             TextAlign = ContentAlignment.MiddleLeft
         };
-        _connectionStatusLabel = new ToolStripStatusLabel(
-            $"PostgreSQL: {_databaseSettings.Host}:{_databaseSettings.Port}/{_databaseSettings.DatabaseName}")
+        _connectionStatusLabel = new ToolStripStatusLabel($"REST API (HTTPS): {_apiSettings.BaseUrl}")
         {
             ForeColor = Color.FromArgb(71, 85, 105)
         };
@@ -184,7 +177,7 @@ public sealed class EmployeeListForm : Form
         _searchButton = UiControlHelper.CreateActionButton(
             "Найти",
             AppIconKind.Search,
-            "Выполнить поиск работников по заданным условиям",
+            "Отправить запрос поиска работников на веб-сервер",
             _toolTip,
             _ownedImages,
             minWidth: 108);
@@ -193,7 +186,6 @@ public sealed class EmployeeListForm : Form
         filterButtonsPanel.Controls.Add(_resetButton);
         filterButtonsPanel.Controls.Add(_searchButton);
 
-        // Row 0: ФИО + Подразделение + кнопки
         grid.Controls.Add(fullNameLabel, 0, 0);
         grid.Controls.Add(_fullNameTextBox, 1, 0);
         grid.Controls.Add(departmentLabel, 2, 0);
@@ -201,7 +193,6 @@ public sealed class EmployeeListForm : Form
         grid.Controls.Add(filterButtonsPanel, 4, 0);
         grid.SetRowSpan(filterButtonsPanel, 2);
 
-        // Row 1: Дата рождения С + Дата рождения ПО
         grid.Controls.Add(dateFromLabel, 0, 1);
         grid.Controls.Add(_birthDateFromPicker, 1, 1);
         grid.Controls.Add(dateToLabel, 2, 1);
@@ -254,7 +245,7 @@ public sealed class EmployeeListForm : Form
         _deleteButton = UiControlHelper.CreateActionButton(
             "Удалить",
             AppIconKind.Delete,
-            "Удалить выбранного работника из базы данных с подтверждением",
+            "Удалить выбранного работника через REST API веб-сервера с подтверждением",
             _toolTip,
             _ownedImages,
             minWidth: 120);
@@ -264,7 +255,7 @@ public sealed class EmployeeListForm : Form
         _refreshButton = UiControlHelper.CreateActionButton(
             "Обновить список",
             AppIconKind.Refresh,
-            "Обновить список работников и справочник подразделений из базы данных PostgreSQL",
+            "Запросить актуальный список работников и подразделений с веб-сервера",
             _toolTip,
             _ownedImages,
             minWidth: 165);
@@ -433,7 +424,7 @@ public sealed class EmployeeListForm : Form
         return groupBox;
     }
 
-    private Label CreateFilterLabel(string text)
+    private static Label CreateFilterLabel(string text)
     {
         return new Label
         {
@@ -483,7 +474,7 @@ public sealed class EmployeeListForm : Form
             return;
         }
 
-        SetBusy(true, "Загрузка справочников и списка работников...");
+        SetBusy(true, "Загрузка данных с веб-сервера...");
         try
         {
             var selectedDeptId = (_departmentComboBox.SelectedItem as LookupComboItem)?.Id;
@@ -492,8 +483,8 @@ public sealed class EmployeeListForm : Form
         }
         catch (Exception ex)
         {
-            UiErrorHelper.ShowError(this, "Ошибка загрузки данных", ex, _databaseSettings);
-            _countStatusLabel.Text = "Ошибка загрузки данных из PostgreSQL.";
+            UiErrorHelper.ShowError(this, "Ошибка обращения к веб-серверу", ex);
+            _countStatusLabel.Text = "Ошибка получения данных от REST API.";
         }
         finally
         {
@@ -503,7 +494,7 @@ public sealed class EmployeeListForm : Form
 
     private async Task LoadDepartmentFilterAsync(int? preserveDepartmentId)
     {
-        var departments = await _lookupService.GetDepartmentsAsync();
+        var departments = await _apiClient.GetDepartmentsAsync();
 
         var items = new List<LookupComboItem>
         {
@@ -548,7 +539,7 @@ public sealed class EmployeeListForm : Form
         }
         catch (Exception ex)
         {
-            UiErrorHelper.ShowError(this, "Ошибка поиска", ex, _databaseSettings);
+            UiErrorHelper.ShowError(this, "Ошибка поиска", ex);
             _countStatusLabel.Text = "Не удалось выполнить поиск.";
         }
         finally
@@ -567,7 +558,7 @@ public sealed class EmployeeListForm : Form
             BirthDateTo = _birthDateToPicker.Checked ? _birthDateToPicker.Value.Date : null
         };
 
-        var employees = await _employeeService.SearchAsync(filter);
+        var employees = await _apiClient.SearchEmployeesAsync(filter);
         _employeesGrid.DataSource = employees.ToList();
         _employeesGrid.ClearSelection();
 
@@ -611,12 +602,7 @@ public sealed class EmployeeListForm : Form
 
     private async Task OpenEmployeeDetailAsync(int? employeeId)
     {
-        using var detailForm = new EmployeeDetailForm(
-            _employeeService,
-            _lookupService,
-            _databaseSettings,
-            employeeId);
-
+        using var detailForm = new EmployeeDetailForm(_apiClient, employeeId);
         detailForm.ShowDialog(this);
 
         if (detailForm.HasSavedChanges)
@@ -649,12 +635,12 @@ public sealed class EmployeeListForm : Form
         SetBusy(true, "Удаление записи...");
         try
         {
-            var deleted = await _employeeService.DeleteAsync(selected.Id);
+            var deleted = await _apiClient.DeleteEmployeeAsync(selected.Id);
             if (!deleted)
             {
                 MessageBox.Show(
                     this,
-                    "Запись работника уже отсутствует в базе данных.",
+                    "Запись работника уже отсутствует на сервере.",
                     "Удаление работника",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -664,7 +650,7 @@ public sealed class EmployeeListForm : Form
         }
         catch (Exception ex)
         {
-            UiErrorHelper.ShowError(this, "Ошибка удаления", ex, _databaseSettings);
+            UiErrorHelper.ShowError(this, "Ошибка удаления", ex);
         }
         finally
         {

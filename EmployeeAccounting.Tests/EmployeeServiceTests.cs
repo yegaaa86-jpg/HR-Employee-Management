@@ -1,12 +1,34 @@
-using EmployeeAccounting.BLL;
-using EmployeeAccounting.DAL;
-using EmployeeAccounting.DTOs;
-using EmployeeAccounting.Models;
+using EmployeeAccounting.Application.DTOs;
+using EmployeeAccounting.Application.Interfaces;
+using EmployeeAccounting.Application.Services;
+using EmployeeAccounting.Application.Validation;
+using EmployeeAccounting.Domain.Entities;
 
 namespace EmployeeAccounting.Tests;
 
 public sealed class EmployeeServiceTests
 {
+    private sealed class FakeLookupRepository : ILookupRepository
+    {
+        public Task<IReadOnlyList<Department>> GetDepartmentsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Department>>([new Department { Id = 1, Name = "Отдел разработки" }]);
+
+        public Task<IReadOnlyList<Position>> GetPositionsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Position>>([new Position { Id = 1, Name = "Инженер-программист" }]);
+
+        public Task<IReadOnlyList<Locality>> GetLocalitiesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Locality>>([new Locality { Id = 1, Name = "Москва" }, new Locality { Id = 2, Name = "Казань" }]);
+
+        public Task<bool> LocalityExistsAsync(int id, CancellationToken cancellationToken = default)
+            => Task.FromResult(id is 1 or 2);
+
+        public Task<bool> PositionExistsAsync(int id, CancellationToken cancellationToken = default)
+            => Task.FromResult(id == 1);
+
+        public Task<bool> DepartmentExistsAsync(int id, CancellationToken cancellationToken = default)
+            => Task.FromResult(id == 1);
+    }
+
     private sealed class FakeEmployeeRepository : IEmployeeRepository
     {
         public List<Employee> Store { get; } = [];
@@ -56,26 +78,23 @@ public sealed class EmployeeServiceTests
         }
 
         public Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)
-        {
-            var removed = Store.RemoveAll(x => x.Id == id) > 0;
-            return Task.FromResult(removed);
-        }
+            => Task.FromResult(Store.RemoveAll(x => x.Id == id) > 0);
     }
 
     private static EmployeeService CreateService(FakeEmployeeRepository repo)
     {
         var photoValidator = new PhotoValidator();
         var employeeValidator = new EmployeeValidator(photoValidator);
-        return new EmployeeService(repo, employeeValidator, photoValidator);
+        return new EmployeeService(repo, new FakeLookupRepository(), employeeValidator);
     }
 
     [Fact]
-    public async Task SaveAsync_CreateNewEmployee_NormalizesFieldsAndPersists()
+    public async Task CreateAsync_ValidEmployee_NormalizesFieldsAndPersists()
     {
         var repo = new FakeEmployeeRepository();
         var service = CreateService(repo);
 
-        var dto = new EmployeeEditDto
+        var dto = new EmployeeUpsertRequestDto
         {
             LastName = "  Петров ",
             FirstName = " Пётр ",
@@ -87,7 +106,7 @@ public sealed class EmployeeServiceTests
             Salary = 98765.436m
         };
 
-        var (validation, id) = await service.SaveAsync(dto);
+        var (validation, id) = await service.CreateAsync(dto);
 
         Assert.True(validation.IsValid);
         Assert.Equal(1, id);
@@ -102,14 +121,13 @@ public sealed class EmployeeServiceTests
     }
 
     [Fact]
-    public async Task SaveAsync_UpdateMissingRecord_ReturnsValidationError()
+    public async Task UpdateAsync_MissingRecord_ReturnsFoundFalse()
     {
         var repo = new FakeEmployeeRepository();
         var service = CreateService(repo);
 
-        var dto = new EmployeeEditDto
+        var dto = new EmployeeUpsertRequestDto
         {
-            Id = 999,
             LastName = "Сидоров",
             FirstName = "Сидор",
             MiddleName = "Сидорович",
@@ -117,10 +135,10 @@ public sealed class EmployeeServiceTests
             BirthPlaceId = 1
         };
 
-        var (validation, id) = await service.SaveAsync(dto);
+        var (validation, found) = await service.UpdateAsync(999, dto);
 
-        Assert.False(validation.IsValid);
-        Assert.Null(id);
+        Assert.True(validation.IsValid);
+        Assert.False(found);
     }
 
     [Fact]

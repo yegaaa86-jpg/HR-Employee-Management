@@ -1,5 +1,5 @@
-using EmployeeAccounting.BLL;
-using EmployeeAccounting.DTOs;
+using EmployeeAccounting.Application.DTOs;
+using EmployeeAccounting.Application.Validation;
 
 namespace EmployeeAccounting.Tests;
 
@@ -7,7 +7,7 @@ public sealed class EmployeeValidatorTests
 {
     private readonly EmployeeValidator _validator = new(new PhotoValidator());
 
-    private static EmployeeEditDto CreateValidDto() => new()
+    private static EmployeeUpsertRequestDto CreateValidDto() => new()
     {
         LastName = "Иванов",
         FirstName = "Иван",
@@ -35,7 +35,7 @@ public sealed class EmployeeValidatorTests
     [Fact]
     public void Validate_MissingAllRequiredFields_ReturnsFiveErrors()
     {
-        var dto = new EmployeeEditDto
+        var dto = new EmployeeUpsertRequestDto
         {
             LastName = "   ",
             FirstName = "",
@@ -47,11 +47,11 @@ public sealed class EmployeeValidatorTests
         var result = _validator.Validate(dto);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.LastName));
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.FirstName));
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.MiddleName));
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.BirthDate));
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.BirthPlaceId));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.LastName));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.FirstName));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.MiddleName));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.BirthDate));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.BirthPlaceId));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class EmployeeValidatorTests
         var result = _validator.Validate(dto);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.BirthDate));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.BirthDate));
     }
 
     [Theory]
@@ -97,7 +97,7 @@ public sealed class EmployeeValidatorTests
         var result = _validator.Validate(dto);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.Phone));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.Phone));
     }
 
     [Theory]
@@ -129,7 +129,7 @@ public sealed class EmployeeValidatorTests
         var result = _validator.Validate(dto);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.Email));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.Email));
     }
 
     [Fact]
@@ -141,6 +141,6 @@ public sealed class EmployeeValidatorTests
         var result = _validator.Validate(dto);
 
         Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeEditDto.Salary));
+        Assert.Contains(result.Errors, e => e.FieldName == nameof(EmployeeUpsertRequestDto.Salary));
     }
 }

@@ -1,4 +1,5 @@
-using EmployeeAccounting.BLL;
+using EmployeeAccounting.Application.Validation;
+using EmployeeAccounting.Domain.Constants;
 
 namespace EmployeeAccounting.Tests;
 
@@ -50,7 +51,7 @@ public sealed class PhotoValidatorTests
     [Fact]
     public void Validate_Exact10MbPng_Passes()
     {
-        var exact10Mb = CreateValidPngHeader(ValidationConstants.MaxPhotoSizeBytes);
+        var exact10Mb = CreateValidPngHeader(DomainValidationConstants.MaxPhotoSizeBytes);
         var result = _validator.Validate(exact10Mb, "large.png");
 
         Assert.True(result.IsValid);
@@ -59,7 +60,7 @@ public sealed class PhotoValidatorTests
     [Fact]
     public void Validate_Over10Mb_ReturnsSizeError()
     {
-        var over10Mb = CreateValidPngHeader(ValidationConstants.MaxPhotoSizeBytes + 1);
+        var over10Mb = CreateValidPngHeader(DomainValidationConstants.MaxPhotoSizeBytes + 1);
         var result = _validator.Validate(over10Mb, "too_large.png");
 
         Assert.False(result.IsValid);
