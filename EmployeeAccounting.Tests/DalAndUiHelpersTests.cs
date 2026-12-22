@@ -1,11 +1,13 @@
-using EmployeeAccounting.DAL;
+using EmployeeAccounting.ApiClient;
+using EmployeeAccounting.Application.Validation;
+using EmployeeAccounting.Infrastructure.Seeding;
 using EmployeeAccounting.UI;
 
 namespace EmployeeAccounting.Tests;
 
 public sealed class DalAndUiHelpersTests
 {
-    private static string GetRepoSeedDirectory()
+    private static string GetServerSeedDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "EmployeeAccounting.sln")))
@@ -14,13 +16,13 @@ public sealed class DalAndUiHelpersTests
         }
 
         Assert.NotNull(dir);
-        return Path.Combine(dir!.FullName, "EmployeeAccounting", "SeedData");
+        return Path.Combine(dir!.FullName, "src", "Server", "EmployeeAccounting.Api", "SeedData");
     }
 
     [Fact]
     public async Task SeedDataCsvFiles_ContainAllRequiredDepartmentsPositionsAndLocalities()
     {
-        var seedDir = GetRepoSeedDirectory();
+        var seedDir = GetServerSeedDirectory();
 
         var departments = await CsvSeedReader.ReadNamesAsync(Path.Combine(seedDir, "departments.csv"));
         Assert.Contains(departments, d => d.Equals("Руководство", StringComparison.OrdinalIgnoreCase));
@@ -40,27 +42,38 @@ public sealed class DalAndUiHelpersTests
     }
 
     [Fact]
-    public void DatabaseConfigurationLoader_MissingFile_ThrowsConfigurationMissingException()
+    public void PortableAvatarPngGenerator_ProducesValidPngSignatureAcceptedByPhotoValidator()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"hr_cfg_test_{Guid.NewGuid():N}");
+        var png = PortableAvatarPngGenerator.CreateAvatarPng(25, 103, 210);
+        var validator = new PhotoValidator();
+
+        Assert.True(png.Length > 100);
+        Assert.True(validator.Validate(png, "avatar.png").IsValid);
+    }
+
+    [Fact]
+    public void ApiConfigurationLoader_MissingFileOrHttpUrl_ThrowsClientConfigurationException()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hr_client_cfg_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        var prevDir = Directory.GetCurrentDirectory();
         try
         {
-            var prevDir = Directory.GetCurrentDirectory();
             Directory.SetCurrentDirectory(tempDir);
-            try
-            {
-                var ex = Assert.Throws<ConfigurationMissingException>(
-                    () => DatabaseConfigurationLoader.Load(tempDir));
-                Assert.Contains("appsettings.example.json", ex.Message, StringComparison.Ordinal);
-            }
-            finally
-            {
-                Directory.SetCurrentDirectory(prevDir);
-            }
+
+            var missingEx = Assert.Throws<ClientConfigurationException>(() => ApiConfigurationLoader.Load(tempDir));
+            Assert.Contains("appsettings.example.json", missingEx.Message, StringComparison.Ordinal);
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "appsettings.json"),
+                """{"Api":{"BaseUrl":"http://192.168.1.10:8080","ApiToken":"secret"}}""");
+
+            var httpEx = Assert.Throws<ClientConfigurationException>(() => ApiConfigurationLoader.Load(tempDir));
+            Assert.Contains("HTTPS", httpEx.Message, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
+            Directory.SetCurrentDirectory(prevDir);
             Directory.Delete(tempDir, recursive: true);
         }
     }

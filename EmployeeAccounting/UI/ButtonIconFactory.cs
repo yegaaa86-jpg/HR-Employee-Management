@@ -16,7 +16,8 @@ public enum AppIconKind
     Save,
     Close,
     UploadPhoto,
-    RemovePhoto
+    RemovePhoto,
+    ExportDocx
 }
 
 /// <summary>
@@ -66,6 +67,9 @@ public static class ButtonIconFactory
                 break;
             case AppIconKind.RemovePhoto:
                 DrawRemovePhoto(g);
+                break;
+            case AppIconKind.ExportDocx:
+                DrawExportDocx(g);
                 break;
         }
 
@@ -277,6 +281,32 @@ public static class ButtonIconFactory
         };
         g.DrawLine(crossPen, 6f, 6.2f, 12f, 11.8f);
         g.DrawLine(crossPen, 12f, 6.2f, 6f, 11.8f);
+    }
+
+    private static void DrawExportDocx(Graphics g)
+    {
+        using var docBrush = new SolidBrush(Color.FromArgb(24, 90, 189));
+        var page = new[]
+        {
+            new PointF(3f, 1.5f),
+            new PointF(11.5f, 1.5f),
+            new PointF(15f, 5f),
+            new PointF(15f, 16.5f),
+            new PointF(3f, 16.5f)
+        };
+        g.FillPolygon(docBrush, page);
+
+        using var foldBrush = new SolidBrush(Color.FromArgb(147, 197, 253));
+        g.FillPolygon(foldBrush, [new PointF(11.5f, 1.5f), new PointF(15f, 5f), new PointF(11.5f, 5f)]);
+
+        using var linePen = new Pen(Color.White, 1.4f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round
+        };
+        g.DrawLine(linePen, 5.5f, 8f, 12.5f, 8f);
+        g.DrawLine(linePen, 5.5f, 11f, 12.5f, 11f);
+        g.DrawLine(linePen, 5.5f, 14f, 10.2f, 14f);
     }
 
     private static GraphicsPath CreateRoundedRect(RectangleF bounds, float radius)

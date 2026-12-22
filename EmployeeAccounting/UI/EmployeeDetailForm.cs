@@ -1,18 +1,16 @@
-using EmployeeAccounting.BLL;
-using EmployeeAccounting.DAL;
+using EmployeeAccounting.ApiClient;
 using EmployeeAccounting.DTOs;
-using EmployeeAccounting.Models;
 
 namespace EmployeeAccounting.UI;
 
 /// <summary>
-/// Форма детальной информации о работнике: создание, просмотр, редактирование, обновление из БД и загрузка фото.
+/// Форма детальной карточки работника: ввод/вывод данных и обмен с REST API веб-сервера.
 /// </summary>
 public sealed class EmployeeDetailForm : Form
 {
-    private readonly IEmployeeService _employeeService;
-    private readonly ILookupService _lookupService;
-    private readonly DatabaseSettings _databaseSettings;
+    private const int MaxUiPhotoSelectionBytes = 10 * 1024 * 1024; // 10 МБ
+
+    private readonly IEmployeeApiClient _apiClient;
 
     private readonly ToolTip _toolTip;
     private readonly ErrorProvider _errorProvider;
@@ -38,7 +36,8 @@ public sealed class EmployeeDetailForm : Form
     private Button _uploadPhotoButton = null!;
     private Button _removePhotoButton = null!;
 
-    private Button _reloadFromDbButton = null!;
+    private Button _reloadButton = null!;
+    private Button _exportDocxButton = null!;
     private Button _saveButton = null!;
     private Button _closeButton = null!;
 
@@ -46,15 +45,9 @@ public sealed class EmployeeDetailForm : Form
     private string? _currentPhotoFileName;
     private bool _isBusy;
 
-    public EmployeeDetailForm(
-        IEmployeeService employeeService,
-        ILookupService lookupService,
-        DatabaseSettings databaseSettings,
-        int? employeeId = null)
+    public EmployeeDetailForm(IEmployeeApiClient apiClient, int? employeeId = null)
     {
-        _employeeService = employeeService ?? throw new ArgumentNullException(nameof(employeeService));
-        _lookupService = lookupService ?? throw new ArgumentNullException(nameof(lookupService));
-        _databaseSettings = databaseSettings ?? throw new ArgumentNullException(nameof(databaseSettings));
+        _apiClient = apiClient ?? throw new ArgumentNullException(nameof(apiClient));
 
         CurrentEmployeeId = employeeId;
         _toolTip = UiControlHelper.CreateStandardToolTip();
@@ -164,9 +157,9 @@ public sealed class EmployeeDetailForm : Form
 
         var grid = CreateFieldTable(rowCount: 5);
 
-        _lastNameTextBox = CreateTextBox(ValidationConstants.MaxNameLength, "Введите фамилию");
-        _firstNameTextBox = CreateTextBox(ValidationConstants.MaxNameLength, "Введите имя");
-        _middleNameTextBox = CreateTextBox(ValidationConstants.MaxNameLength, "Введите отчество");
+        _lastNameTextBox = CreateTextBox(100, "Введите фамилию");
+        _firstNameTextBox = CreateTextBox(100, "Введите имя");
+        _middleNameTextBox = CreateTextBox(100, "Введите отчество");
 
         _birthDatePicker = new DateTimePicker
         {
@@ -214,9 +207,9 @@ public sealed class EmployeeDetailForm : Form
         var grid = CreateFieldTable(rowCount: 7);
         grid.RowStyles[6] = new RowStyle(SizeType.Percent, 100f);
 
-        _phoneTextBox = CreateTextBox(ValidationConstants.MaxPhoneLength, "+7 (999) 123-45-67");
-        _emailTextBox = CreateTextBox(ValidationConstants.MaxEmailLength, "ivanov@company.ru");
-        _addressTextBox = CreateTextBox(ValidationConstants.MaxAddressLength, "Город, улица, дом, квартира");
+        _phoneTextBox = CreateTextBox(50, "+7 (999) 123-45-67");
+        _emailTextBox = CreateTextBox(255, "ivanov@company.ru");
+        _addressTextBox = CreateTextBox(500, "Город, улица, дом, квартира");
 
         _positionComboBox = new ComboBox
         {
@@ -367,15 +360,26 @@ public sealed class EmployeeDetailForm : Form
             WrapContents = false
         };
 
-        _reloadFromDbButton = UiControlHelper.CreateActionButton(
+        _reloadButton = UiControlHelper.CreateActionButton(
             "Обновить из БД",
             AppIconKind.Refresh,
-            "Перезагрузить актуальные значения полей карточки и справочников из базы данных PostgreSQL",
+            "Запросить актуальные значения полей карточки и справочников с веб-сервера",
             _toolTip,
             _ownedImages,
-            minWidth: 160);
-        _reloadFromDbButton.Click += async (_, _) => await ReloadFromDatabaseAsync(showSuccessFeedback: true);
-        leftPanel.Controls.Add(_reloadFromDbButton);
+            minWidth: 155);
+        _reloadButton.Click += async (_, _) => await ReloadFromServerAsync(showSuccessFeedback: true);
+
+        _exportDocxButton = UiControlHelper.CreateActionButton(
+            "Сформировать DOCX",
+            AppIconKind.ExportDocx,
+            "Сформировать и сохранить документ Word (.docx) со сведениями и фотографией данного работника",
+            _toolTip,
+            _ownedImages,
+            minWidth: 180);
+        _exportDocxButton.Enabled = CurrentEmployeeId.HasValue;
+        _exportDocxButton.Click += async (_, _) => await ExportCurrentEmployeeDocxAsync();
+
+        leftPanel.Controls.AddRange([_reloadButton, _exportDocxButton]);
 
         var rightPanel = new FlowLayoutPanel
         {
@@ -397,7 +401,7 @@ public sealed class EmployeeDetailForm : Form
         _saveButton = UiControlHelper.CreateActionButton(
             "Сохранить",
             AppIconKind.Save,
-            "Проверить заполнение полей и сохранить изменения в базе данных PostgreSQL",
+            "Отправить карточку работника на веб-сервер для проверки и сохранения",
             _toolTip,
             _ownedImages,
             minWidth: 130);
@@ -465,7 +469,7 @@ public sealed class EmployeeDetailForm : Form
 
     private async void EmployeeDetailForm_Load(object? sender, EventArgs e)
     {
-        await ReloadFromDatabaseAsync(showSuccessFeedback: false);
+        await ReloadFromServerAsync(showSuccessFeedback: false);
     }
 
     private void BirthDatePicker_ValueChanged(object? sender, EventArgs e)
@@ -474,7 +478,7 @@ public sealed class EmployeeDetailForm : Form
         _errorProvider.SetError(_birthDatePicker, string.Empty);
     }
 
-    private async Task ReloadFromDatabaseAsync(bool showSuccessFeedback)
+    private async Task ReloadFromServerAsync(bool showSuccessFeedback)
     {
         if (_isBusy)
         {
@@ -490,12 +494,12 @@ public sealed class EmployeeDetailForm : Form
 
             if (CurrentEmployeeId.HasValue)
             {
-                var employee = await _employeeService.GetByIdAsync(CurrentEmployeeId.Value);
+                var employee = await _apiClient.GetEmployeeByIdAsync(CurrentEmployeeId.Value);
                 if (employee is null)
                 {
                     MessageBox.Show(
                         this,
-                        "Запись работника не найдена в базе данных. Возможно, она была удалена.",
+                        "Запись работника не найдена на сервере. Возможно, она была удалена.",
                         "Карточка работника",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
@@ -510,32 +514,29 @@ public sealed class EmployeeDetailForm : Form
                 {
                     MessageBox.Show(
                         this,
-                        "Данные карточки обновлены из базы данных.",
-                        "Обновление из БД",
+                        "Данные карточки обновлены с веб-сервера.",
+                        "Обновление данных",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
                 }
             }
+            else if (!showSuccessFeedback)
+            {
+                ResetFieldsForCreate();
+            }
             else
             {
-                if (!showSuccessFeedback)
-                {
-                    ResetFieldsForCreate();
-                }
-                else
-                {
-                    MessageBox.Show(
-                        this,
-                        "Справочники обновлены из базы данных. Карточка ещё не сохранена в БД.",
-                        "Обновление из БД",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                }
+                MessageBox.Show(
+                    this,
+                    "Справочники обновлены с веб-сервера. Карточка ещё не сохранена.",
+                    "Обновление данных",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
             }
         }
         catch (Exception ex)
         {
-            UiErrorHelper.ShowError(this, "Ошибка обращения к БД", ex, _databaseSettings);
+            UiErrorHelper.ShowError(this, "Ошибка обращения к веб-серверу", ex);
         }
         finally
         {
@@ -549,9 +550,9 @@ public sealed class EmployeeDetailForm : Form
         var preservedPosition = (_positionComboBox.SelectedItem as LookupComboItem)?.Id;
         var preservedDepartment = (_departmentComboBox.SelectedItem as LookupComboItem)?.Id;
 
-        var localitiesTask = _lookupService.GetLocalitiesAsync();
-        var positionsTask = _lookupService.GetPositionsAsync();
-        var departmentsTask = _lookupService.GetDepartmentsAsync();
+        var localitiesTask = _apiClient.GetLocalitiesAsync();
+        var positionsTask = _apiClient.GetPositionsAsync();
+        var departmentsTask = _apiClient.GetDepartmentsAsync();
 
         await Task.WhenAll(localitiesTask, positionsTask, departmentsTask);
 
@@ -631,7 +632,7 @@ public sealed class EmployeeDetailForm : Form
         UpdateWindowTitle(null);
     }
 
-    private void PopulateFormFromEmployee(Employee employee)
+    private void PopulateFormFromEmployee(EmployeeDetailDto employee)
     {
         _lastNameTextBox.Text = employee.LastName;
         _firstNameTextBox.Text = employee.FirstName;
@@ -694,7 +695,7 @@ public sealed class EmployeeDetailForm : Form
         try
         {
             var fileInfo = new FileInfo(dialog.FileName);
-            if (fileInfo.Length > ValidationConstants.MaxPhotoSizeBytes)
+            if (fileInfo.Length > MaxUiPhotoSelectionBytes)
             {
                 var sizeMb = fileInfo.Length / (1024.0 * 1024.0);
                 MessageBox.Show(
@@ -707,18 +708,6 @@ public sealed class EmployeeDetailForm : Form
             }
 
             var bytes = File.ReadAllBytes(dialog.FileName);
-            var validation = _employeeService.ValidatePhoto(bytes, dialog.FileName);
-            if (!validation.IsValid)
-            {
-                MessageBox.Show(
-                    this,
-                    validation.ToSummaryMessage(),
-                    "Ошибка проверки фотографии",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
-
             RenderPhotoPreview(bytes);
             _currentPhotoBytes = bytes;
             _currentPhotoFileName = Path.GetFileName(dialog.FileName);
@@ -728,8 +717,8 @@ public sealed class EmployeeDetailForm : Form
         {
             MessageBox.Show(
                 this,
-                $"Не удалось загрузить файл изображения: {ex.Message}",
-                "Ошибка загрузки фото",
+                $"Не удалось прочитать выбранный файл изображения: {ex.Message}",
+                "Ошибка чтения файла",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
@@ -787,20 +776,25 @@ public sealed class EmployeeDetailForm : Form
         SetBusy(true);
         try
         {
-            var (validation, savedId) = await _employeeService.SaveAsync(dto);
-            if (!validation.IsValid)
+            if (CurrentEmployeeId.HasValue && CurrentEmployeeId.Value > 0)
             {
-                ApplyValidationErrors(validation);
-                MessageBox.Show(
-                    this,
-                    $"Проверьте корректность заполнения полей:\n\n{validation.ToSummaryMessage()}",
-                    "Ошибка валидации данных",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
+                var found = await _apiClient.UpdateEmployeeAsync(CurrentEmployeeId.Value, dto);
+                if (!found)
+                {
+                    MessageBox.Show(
+                        this,
+                        "Запись работника не найдена на сервере. Возможно, она была удалена другим пользователем.",
+                        "Ошибка сохранения",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            else
+            {
+                CurrentEmployeeId = await _apiClient.CreateEmployeeAsync(dto);
             }
 
-            CurrentEmployeeId = savedId;
             HasSavedChanges = true;
             _currentPhotoFileName = null;
 
@@ -809,14 +803,24 @@ public sealed class EmployeeDetailForm : Form
 
             MessageBox.Show(
                 this,
-                "Данные работника успешно сохранены в базе данных.",
+                "Данные работника успешно сохранены на сервере.",
                 "Сохранение выполнено",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
+        catch (ApiValidationException valEx)
+        {
+            ApplyServerValidationErrors(valEx.Errors);
+            MessageBox.Show(
+                this,
+                $"Проверьте корректность заполнения полей:\n\n{valEx.Message}",
+                "Ошибка валидации данных",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
         catch (Exception ex)
         {
-            UiErrorHelper.ShowError(this, "Ошибка сохранения в БД", ex, _databaseSettings);
+            UiErrorHelper.ShowError(this, "Ошибка сохранения", ex);
         }
         finally
         {
@@ -850,11 +854,11 @@ public sealed class EmployeeDetailForm : Form
         };
     }
 
-    private void ApplyValidationErrors(ValidationResult validation)
+    private void ApplyServerValidationErrors(IReadOnlyList<ClientValidationError> errors)
     {
         Control? firstInvalidControl = null;
 
-        foreach (var error in validation.Errors)
+        foreach (var error in errors)
         {
             Control? control = error.FieldName switch
             {
@@ -900,9 +904,33 @@ public sealed class EmployeeDetailForm : Form
         _isBusy = busy;
         UseWaitCursor = busy;
         _saveButton.Enabled = !busy;
-        _reloadFromDbButton.Enabled = !busy;
+        _reloadButton.Enabled = !busy;
+        _exportDocxButton.Enabled = !busy && CurrentEmployeeId.HasValue;
         _closeButton.Enabled = !busy;
         _uploadPhotoButton.Enabled = !busy;
         _removePhotoButton.Enabled = !busy && _currentPhotoBytes is { Length: > 0 };
+    }
+
+    private async Task ExportCurrentEmployeeDocxAsync()
+    {
+        if (_isBusy || !CurrentEmployeeId.HasValue)
+        {
+            return;
+        }
+
+        var fullName = $"{_lastNameTextBox.Text.Trim()} {_firstNameTextBox.Text.Trim()} {_middleNameTextBox.Text.Trim()}".Trim();
+        SetBusy(true);
+        try
+        {
+            await DocumentExportUiHelper.ExportEmployeeDocxAsync(this, _apiClient, CurrentEmployeeId.Value, fullName);
+        }
+        catch (Exception ex)
+        {
+            UiErrorHelper.ShowError(this, "Ошибка формирования документа", ex);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 }

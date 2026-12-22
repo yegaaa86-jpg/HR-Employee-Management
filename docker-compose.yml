@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: hr_employees_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hr_employees}
+      POSTGRES_USER: ${POSTGRES_USER:-hr_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Specify POSTGRES_PASSWORD in .env}
+      LANG: en_US.utf8
+    # СУБД PostgreSQL доступна ТОЛЬКО веб-серверу внутри сети hr_internal и НЕ публикует порты наружу хоста
+    expose:
+      - "5432"
+    volumes:
+      - hr_postgres_data:/var/lib/postgresql/data
+    networks:
+      - hr_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hr_admin} -d ${POSTGRES_DB:-hr_employees}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hr_employees_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      KestrelPorts__Enabled: "true"
+      KestrelPorts__HttpPort: "8080"
+      KestrelPorts__HttpsPort: "8443"
+      Tls__CertificatePath: "/app/certs/server-https.pfx"
+      Tls__CertificatePassword: ${TLS_CERT_PASSWORD:-}
+      Tls__ExtraSubjectAlternativeName: ${TLS_EXTRA_SAN:-}
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-hr_employees};Username=${POSTGRES_USER:-hr_admin};Password=${POSTGRES_PASSWORD}"
+      Database__AutoInitializeOnStartup: "true"
+      Database__SeedDemoEmployees: "true"
+      Authentication__ApiToken: ${API_AUTH_TOKEN:?Specify API_AUTH_TOKEN in .env}
+    ports:
+      - "${API_HTTP_PORT:-8080}:8080"
+      - "${API_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - hr_api_certs:/app/certs
+    networks:
+      - hr_internal
+
+networks:
+  hr_internal:
+    driver: bridge
+
+volumes:
+  hr_postgres_data:
+  hr_api_certs:
